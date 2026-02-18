@@ -1,0 +1,197 @@
+//ENTER YOUR CREDS IN POSTGRES, OLLAMA, BEFORE USING IT! THIS FILE IS SANITIZED
+
+{
+  "name": "[PROD AI] T07A– RAG-Powered Refund Evaluation Agent (RAG File Edition)",
+  "nodes": [
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -384,
+        -48
+      ],
+      "id": "f01115d6-c407-431a-9a2e-9e8e2e890dd4",
+      "name": "When clicking ‘Execute workflow’"
+    },
+    {
+      "parameters": {
+        "mode": "raw",
+        "jsonOutput": "{\n  \"order_id\": \"ORD-777\",\n  \"user_id\": \"U9001\",\n  \"purchase_days_ago\": 10,\n  \"product_type\": \"physical\",\n  \"reason\": \"Product arrived damaged\"\n}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -176,
+        -32
+      ],
+      "id": "a3ad6a99-93a3-44f1-b5d0-251e377f6441",
+      "name": "Edit Fields"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT content, version \nFROM policies \nWHERE name = 'refund_policy';",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        32,
+        -32
+      ],
+      "id": "ceeab6d7-5034-47aa-935e-2ddb71d590e5",
+      "name": "Execute a SQL query",
+      "credentials": {
+        "postgres": {
+          "id": "ENTERYOURAC",
+          "name": "Postgres account for prod_ai"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const data = items[0].json;\n\nlet decision = \"manual_review\";\nlet explanation = \"\";\n\n// PHYSICAL PRODUCTS\nif (data.product_type === \"physical\") {\n  if (data.purchase_days_ago <= 7 && data.reason.toLowerCase().includes(\"damaged\")) {\n    decision = \"approved\";\n    explanation = \"Physical product damaged within 7 days.\";\n  } else if (data.purchase_days_ago > 7) {\n    decision = \"manual_review\";\n    explanation = \"Physical product beyond 7-day window.\";\n  }\n}\n\n// DIGITAL PRODUCTS\nif (data.product_type === \"digital\") {\n  if (data.reason.toLowerCase().includes(\"technical\")) {\n    decision = \"partial_refund\";\n    explanation = \"Digital product with verified technical issue.\";\n  } else {\n    decision = \"rejected\";\n    explanation = \"Digital products are non-refundable once downloaded.\";\n  }\n}\n\n// SUBSCRIPTIONS\nif (data.product_type === \"subscription\") {\n  if (data.purchase_days_ago <= 3) {\n    decision = \"approved\";\n    explanation = \"Subscription cancelled within 3-day window.\";\n  } else {\n    decision = \"rejected\";\n    explanation = \"Subscription beyond refund window.\";\n  }\n}\n\nreturn [\n  {\n    json: {\n      ...data,\n      decision,\n      explanation\n    }\n  }\n];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        464,
+        -32
+      ],
+      "id": "500b6fe8-b469-47ea-86b4-306bc6beff83",
+      "name": "Refund Decision Engine"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Input 0 → order data\nconst order = $items(\"Edit Fields\")[0].json;\n\n// Input 1 → policy from Postgres\nconst policy = items[0].json.content;\n\nreturn [\n  {\n    json: {\n      order_id: order.order_id,\n      user_id: order.user_id,\n      purchase_days_ago: order.purchase_days_ago,\n      product_type: order.product_type,\n      reason: order.reason,\n      policy_text: policy\n    }\n  }\n];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        256,
+        -32
+      ],
+      "id": "80a43380-57cd-4cae-b9ce-c7288b033104",
+      "name": "Prepare RAG Context"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=You are a refund explanation assistant.\n\nHere is the refund policy:\n{{ $json.policy_text }}\n\nOrder details:\n- Product type: {{ $json.product_type }}\n- Purchase days ago: {{ $json.purchase_days_ago }}\n- Reason: {{ $json.reason }}\n\nDecision made by evaluation engine:\n{{ $json.decision }}\n\nExplain this decision clearly and professionally for the customer.\nKeep it short and structured.\n",
+        "batching": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.7,
+      "position": [
+        864,
+        -256
+      ],
+      "id": "c68f0309-0d29-4ef6-a0a8-e504056e965a",
+      "name": "Basic LLM Chain"
+    },
+    {
+      "parameters": {
+        "model": "gemma3:4b",
+        "options": {
+          "temperature": 0.2
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOllama",
+      "typeVersion": 1,
+      "position": [
+        1008,
+        0
+      ],
+      "id": "10512299-3a7f-4654-a790-5cbe2f4ee4b5",
+      "name": "Ollama Chat Model",
+      "credentials": {
+        "ollamaApi": {
+          "id": "ENTERYOUROLLAMAAC",
+          "name": "Ollama prod_ai"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "When clicking ‘Execute workflow’": {
+      "main": [
+        [
+          {
+            "node": "Edit Fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Edit Fields": {
+      "main": [
+        [
+          {
+            "node": "Execute a SQL query",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Execute a SQL query": {
+      "main": [
+        [
+          {
+            "node": "Prepare RAG Context",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare RAG Context": {
+      "main": [
+        [
+          {
+            "node": "Refund Decision Engine",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Refund Decision Engine": {
+      "main": [
+        [
+          {
+            "node": "Basic LLM Chain",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ollama Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Basic LLM Chain",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "a5980483-0b3d-4b8b-b188-983d8a3b262d",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "xxxxxxxxxx"
+  },
+  "id": "X03Vyc4rA39yxF83",
+  "tags": []
+}

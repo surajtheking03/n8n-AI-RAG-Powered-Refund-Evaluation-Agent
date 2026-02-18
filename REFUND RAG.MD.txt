@@ -1,0 +1,13 @@
+# Refund Policy Document
+
+## Physical Products
+Refund allowed within 7 days if product is damaged or defective.
+After 7 days, refund requires manual approval.
+
+## Digital Products
+No refund once downloaded.
+If technical issue verified, partial refund may be issued.
+
+## Subscription Plans
+Refund only if cancelled within 3 days of purchase.
+After that, no refund unless billing error.
